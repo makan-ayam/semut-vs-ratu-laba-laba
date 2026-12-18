@@ -4,10 +4,784 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Semut vs Ratu Laba-laba — Duel Kartu</title>
-<link rel="stylesheet" href="style.css">
+<style>
+/* Palette: #1B1A2E background, #F2E9D8 cream, #E4572E attack, #3DB5A6 block/energy. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+  background: #1B1A2E; color: #F2E9D8; overflow: hidden;
+}
+#app { height: 100vh; max-width: 1280px; margin: 0 auto; padding: 10px 18px; display: flex; flex-direction: column; }
+
+/* Top bar: round + turn log */
+.topbar { display: flex; gap: 18px; align-items: stretch; height: 82px; }
+.round-badge {
+  background: #E4572E; color: #F2E9D8; border-radius: 14px; padding: 8px 20px;
+  display: flex; flex-direction: column; justify-content: center; min-width: 250px;
+}
+.round-badge b { font-size: 30px; line-height: 1; }
+.round-badge span { font-size: 22px; opacity: .92; }
+.log {
+  flex: 1; font-size: 21px; background: rgba(242,233,216,.08); border: 2px solid rgba(242,233,216,.25);
+  border-radius: 14px; padding: 6px 16px; line-height: 1.24; overflow: hidden;
+}
+.log div:last-child { font-weight: 700; }
+.score-box {
+  background: rgba(61,181,166,.18); border: 2px solid #3DB5A6; border-radius: 14px;
+  padding: 8px 18px; text-align: center; min-width: 150px;
+}
+.score-box span { font-size: 22px; display: block; }
+.score-box b { font-size: 34px; color: #3DB5A6; line-height: 1; }
+
+/* Enemy zone */
+.enemy-zone { display: flex; gap: 22px; align-items: center; padding: 4px 30px 0; position: relative; }
+.enemy-art { width: 202px; flex: none; }
+.enemy-art svg { width: 100%; height: auto; display: block; }
+.enemy-info { flex: 1; }
+.enemy-name { font-size: 36px; font-weight: 800; }
+.intent {
+  display: inline-block; background: #F2E9D8; color: #1B1A2E; border-radius: 14px;
+  font-size: 38px; font-weight: 800; padding: 5px 22px; margin: 5px 0 9px;
+}
+.intent small { font-size: 24px; font-weight: 700; }
+.hpbar { height: 38px; background: rgba(242,233,216,.15); border: 3px solid #F2E9D8; border-radius: 19px; overflow: hidden; position: relative; }
+.hpbar .fill { height: 100%; background: #E4572E; transition: width .45s ease; }
+.hpbar.teal .fill { background: #3DB5A6; }
+.hpbar .hp-text {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 26px; font-weight: 800; color: #F2E9D8; text-shadow: 0 2px 3px #1B1A2E;
+}
+.status-row { display: flex; gap: 10px; margin-top: 8px; font-size: 24px; font-weight: 700; }
+.chip { border-radius: 999px; padding: 3px 16px; border: 2px solid #F2E9D8; }
+.chip.block { background: #3DB5A6; color: #1B1A2E; border-color: #3DB5A6; }
+.chip.poison { background: #E4572E; color: #F2E9D8; border-color: #E4572E; }
+
+/* Message + played cards strip */
+.message { text-align: center; font-size: 25px; font-weight: 700; min-height: 33px; padding-top: 2px; }
+.played-strip { display: flex; justify-content: center; gap: 8px; min-height: 0; }
+.played-chip {
+  background: #F2E9D8; color: #1B1A2E; border-radius: 999px; font-size: 22px; font-weight: 700; padding: 3px 16px;
+}
+
+/* Bottom: player panel + hand */
+.bottom { margin-top: auto; display: flex; gap: 16px; align-items: flex-end; }
+.player-panel { width: 232px; flex: none; padding-bottom: 6px; }
+.player-art { width: 96px; }
+.player-art svg { width: 100%; height: auto; display: block; }
+.player-name { font-size: 24px; font-weight: 800; white-space: nowrap; }
+.energy { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.energy .pip {
+  width: 44px; height: 44px; border-radius: 50%; border: 4px solid #3DB5A6;
+  display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800;
+  color: #1B1A2E; background: #3DB5A6;
+}
+.energy .pip.off { background: transparent; color: #3DB5A6; opacity: .45; }
+.deck-counts { font-size: 21px; margin-top: 6px; }
+.end-turn {
+  margin-top: 12px; width: 100%; font: inherit; font-size: 25px; font-weight: 800; cursor: pointer;
+  background: #E4572E; color: #F2E9D8; border: 0; border-radius: 16px; padding: 11px 0;
+}
+.end-turn:hover, .end-turn:focus-visible { outline: 4px solid #F2E9D8; }
+.mute-btn { margin-top: 7px; width: 100%; font: inherit; font-size: 22px; cursor: pointer;
+  background: transparent; color: #F2E9D8; border: 2px solid rgba(242,233,216,.5); border-radius: 12px; padding: 6px 0; }
+
+.hand { flex: 1; display: flex; gap: 12px; justify-content: center; }
+.card {
+  position: relative; width: 190px; height: 250px; flex: none; cursor: pointer; text-align: center;
+  background: #F2E9D8; color: #1B1A2E; border: 5px solid #1B1A2E; border-radius: 18px;
+  padding: 12px 10px 8px; font: inherit; transition: transform .16s ease, opacity .16s ease;
+  animation: deal .35s ease both;
+}
+.card.serang { border-color: #E4572E; }
+.card.bertahan { border-color: #3DB5A6; }
+.card:hover:not(:disabled), .card:focus-visible { transform: translateY(-16px); outline: none; }
+.card:disabled { opacity: .45; cursor: not-allowed; }
+.card .cost {
+  position: absolute; top: -16px; left: -14px; width: 58px; height: 58px; border-radius: 50%;
+  background: #3DB5A6; color: #1B1A2E; border: 4px solid #1B1A2E;
+  font-size: 34px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+}
+.card .key {
+  position: absolute; top: 8px; right: 12px; font-size: 22px; font-weight: 800; opacity: .55;
+}
+.card .name { font-size: 24px; font-weight: 800; line-height: 1.12; min-height: 52px; padding: 0 8px 0 20px; }
+.card .art svg { width: 128px; height: auto; }
+.card .power { font-size: 44px; font-weight: 800; line-height: 1; }
+.card.serang .power { color: #E4572E; }
+.card.bertahan .power { color: #3DB5A6; }
+.card .text { font-size: 22px; font-weight: 700; margin-top: 4px; }
+@keyframes deal { from { transform: translateY(46px); opacity: 0; } to { transform: none; opacity: 1; } }
+.card.playing { animation: playcard .3s ease forwards; }
+@keyframes playcard { to { transform: translateY(-90px) scale(1.06); opacity: 0; } }
+
+/* Floaters, banner, shake */
+.floater {
+  position: absolute; font-size: 56px; font-weight: 800; pointer-events: none; z-index: 5;
+  animation: floatup 1.15s ease forwards; text-shadow: 0 3px 0 #1B1A2E;
+}
+.floater.dmg { color: #E4572E; } .floater.heal, .floater.block { color: #3DB5A6; }
+@keyframes floatup { 0% { transform: translateY(10px); opacity: 0; } 18% { opacity: 1; }
+  100% { transform: translateY(-84px); opacity: 0; } }
+.banner {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 8;
+  pointer-events: none; font-size: 60px; font-weight: 800; color: #F2E9D8;
+  text-shadow: 0 4px 0 #E4572E; animation: bannerpop 1.6s ease forwards; text-align: center;
+}
+@keyframes bannerpop { 0% { transform: scale(.7); opacity: 0; } 20% { transform: scale(1); opacity: 1; }
+  80% { opacity: 1; } 100% { opacity: 0; } }
+.shake { animation: shake .4s ease; }
+@keyframes shake { 25% { transform: translateX(-9px); } 55% { transform: translateX(8px); } 80% { transform: translateX(-4px); } }
+
+/* Overlays: title / win / loss */
+.overlay { overflow: hidden;
+  position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 14px; text-align: center; padding: 24px;
+  background: radial-gradient(ellipse at 50% 36%, #3A2340 0%, #1B1A2E 70%);
+}
+.overlay .queen { width: 300px; }
+.overlay .queen svg { width: 100%; height: auto; }
+.overlay h1 { font-size: 68px; line-height: 1.02; }
+.overlay h1 .orange { color: #E4572E; } .overlay h1 .teal { color: #3DB5A6; }
+.overlay p { font-size: 27px; max-width: 900px; line-height: 1.35; }
+.big-btn {
+  font: inherit; font-size: 40px; font-weight: 800; cursor: pointer; margin-top: 8px;
+  background: #E4572E; color: #F2E9D8; border: 0; border-radius: 20px; padding: 20px 84px;
+}
+.big-btn:hover, .big-btn:focus-visible { outline: 5px solid #F2E9D8; }
+.score-breakdown { font-size: 30px; line-height: 1.5; background: rgba(242,233,216,.1);
+  border: 3px solid #3DB5A6; border-radius: 18px; padding: 16px 44px; }
+.score-breakdown b { color: #3DB5A6; font-size: 44px; }
+.howto { display: flex; gap: 14px; font-size: 24px; font-weight: 700; }
+.howto span { background: #F2E9D8; color: #1B1A2E; border-radius: 999px; padding: 8px 22px; }
+
+@media (max-width: 980px) {
+  .card { width: 150px; height: 222px; }
+  .card .name { font-size: 22px; } .card .power { font-size: 36px; }
+  .enemy-art { width: 220px; } .player-panel { width: 190px; }
+  .overlay h1 { font-size: 52px; }
+}
+
+</style>
 </head>
 <body>
 <main id="app" aria-live="polite"></main>
-<script type="module" src="src/main.js"></script>
+<script>
+// cards.js
+// All balance constants for Semut vs Ratu Laba-laba live in this one file.
+const BALANCE = {
+  playerHp: 40,
+  enemyHp: 70,
+  energyPerTurn: 3,
+  handSize: 5,
+  winBase: 500,
+  winHpBonus: 10,
+  winTurnBonus: 20,
+  winTurnPar: 15,
+  loseDamageScore: 5,
+};
+
+// kind: hit, multi (damage x hits), block, heal, draw, poison, trick
+const CARD_TYPES = [
+  { id: 'gigitan', name: 'Gigitan Kecil', suit: 'serang', icon: '🦷', cost: 1, kind: 'hit', power: 6, text: 'Damage 6' },
+  { id: 'sengat', name: 'Sengat Api', suit: 'serang', icon: '🔥', cost: 2, kind: 'hit', power: 12, text: 'Damage 12' },
+  { id: 'serbu', name: 'Serbu Koloni', suit: 'serang', icon: '🐜', cost: 3, kind: 'hit', power: 20, text: 'Damage 20' },
+  { id: 'cakar', name: 'Cakar Ganda', suit: 'serang', icon: '⚔', cost: 1, kind: 'multi', power: 4, hits: 2, text: 'Dua pukulan' },
+  { id: 'cangkang', name: 'Cangkang Keras', suit: 'bertahan', icon: '🛡', cost: 1, kind: 'block', power: 6, text: 'Block 6' },
+  { id: 'tembok', name: 'Tembok Sarang', suit: 'bertahan', icon: '🧱', cost: 2, kind: 'block', power: 13, text: 'Block 13' },
+  { id: 'madu', name: 'Madu Penyembuh', suit: 'bertahan', icon: '🍯', cost: 2, kind: 'heal', power: 8, text: 'Heal 8 HP' },
+  { id: 'feromon', name: 'Feromon Semangat', suit: 'bertahan', icon: '✨', cost: 0, kind: 'draw', power: 1, text: 'Tarik 1 kartu' },
+  { id: 'racun', name: 'Racun Asam', suit: 'serang', icon: '☠', cost: 1, kind: 'poison', power: 3, turns: 3, text: 'Racun 3 x 3' },
+  { id: 'tipu', name: 'Tipu Daya', suit: 'bertahan', icon: '🎭', cost: 1, kind: 'trick', power: 4, weaken: 3, text: 'Block 4, musuh -3' },
+];
+
+// The 15-card deck, exactly as designed.
+const DECK_RECIPE = {
+  gigitan: 3, sengat: 2, serbu: 1, cakar: 2, cangkang: 2,
+  tembok: 1, madu: 1, feromon: 1, racun: 1, tipu: 1,
+};
+
+let uid = 0;
+function cardById(id) {
+  return { ...CARD_TYPES.find((c) => c.id === id), uid: ++uid };
+}
+
+function buildDeck(rng) {
+  const deck = [];
+  for (const [id, copies] of Object.entries(DECK_RECIPE)) {
+    for (let i = 0; i < copies; i++) deck.push(cardById(id));
+  }
+  shuffle(deck, rng);
+  return deck;
+}
+
+function shuffle(deck, rng) {
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+// ai.js
+// The Spider Queen's deterministic move patterns, one per HP phase.
+// Her next move is always shown above her: icon plus a big number.
+const PHASES = [
+  { round: 1, minHp: 46, label: 'RONDE 1 — Sarang Sunyi' },
+  { round: 2, minHp: 21, label: 'RONDE 2 — Jaring Beracun' },
+  { round: 3, minHp: 0, label: 'RONDE 3 — Amuk Ratu' },
+];
+
+const PATTERNS = {
+  1: [
+    { kind: 'attack', power: 7, icon: '⚔', label: 'Serang' },
+    { kind: 'attack', power: 7, icon: '⚔', label: 'Serang' },
+    { kind: 'block', power: 8, icon: '🛡', label: 'Block' },
+  ],
+  2: [
+    { kind: 'attack', power: 10, icon: '⚔', label: 'Serang' },
+    { kind: 'poison', power: 2, turns: 3, icon: '☠', label: 'Racun' },
+    { kind: 'multi', power: 6, hits: 2, icon: '⚔', label: 'Serang x2' },
+  ],
+  3: [
+    { kind: 'attack', power: 14, icon: '⚔', label: 'Serang' },
+    { kind: 'attackBlock', power: 8, block: 6, icon: '⚔', label: 'Serang + Block' },
+    { kind: 'amuk', power: 20, icon: '💥', label: 'AMUK' },
+  ],
+};
+
+function phaseForHp(hp) {
+  if (hp >= 46) return 1;
+  if (hp >= 21) return 2;
+  return 3;
+}
+
+function intentOf(state) {
+  const pattern = PATTERNS[state.hpPhase];
+  return pattern[state.patternIndex % pattern.length];
+}
+
+function intentText(state) {
+  const move = intentOf(state);
+  const num = move.kind === 'multi' ? `${move.power}x${move.hits}` : move.power;
+  let text = `${move.icon} ${move.label} ${num}`;
+  if (move.kind === 'attackBlock') text += ` 🛡${move.block}`;
+  if (move.kind === 'poison') text += `/${move.turns} giliran`;
+  // Amuk is announced one turn ahead.
+  const pattern = PATTERNS[state.hpPhase];
+  const next = pattern[(state.patternIndex + 1) % pattern.length];
+  if (next.kind === 'amuk') text += ' · ⚠ AMUK berikutnya!';
+  return text;
+}
+
+// art.js
+// Original SVG art drawn from code: the Spider Queen and the ant soldier.
+// Palette only: #1B1A2E background, #F2E9D8 cream, #E4572E orange, #3DB5A6 teal.
+function spiderQueenSVG() {
+  return `<svg viewBox="0 0 340 240" role="img" aria-label="Ratu Laba-laba">
+    <g stroke="#F2E9D8" stroke-width="3" opacity="0.3">
+      <path d="M170 120 L10 10 M170 120 L330 10 M170 120 L10 230 M170 120 L330 230"/>
+      <circle cx="170" cy="120" r="54" fill="none"/><circle cx="170" cy="120" r="94" fill="none"/>
+    </g>
+    <g stroke="#E4572E" stroke-width="11" stroke-linecap="round" fill="none">
+      <path d="M120 110 L52 58 L22 96"/><path d="M112 140 L40 128 L14 168"/>
+      <path d="M118 168 L58 202 L30 188"/><path d="M138 188 L104 226 L72 220"/>
+      <path d="M220 110 L288 58 L318 96"/><path d="M228 140 L300 128 L326 168"/>
+      <path d="M222 168 L282 202 L310 188"/><path d="M202 188 L236 226 L268 220"/>
+    </g>
+    <ellipse cx="170" cy="154" rx="62" ry="54" fill="#E4572E"/>
+    <ellipse cx="170" cy="162" rx="40" ry="36" fill="#1B1A2E" opacity="0.28"/>
+    <circle cx="170" cy="92" r="42" fill="#E4572E"/>
+    <path d="M138 60 L148 34 L164 54 L176 30 L190 54 L204 36 L206 64 Z" fill="#F2E9D8"/>
+    <circle cx="152" cy="90" r="8" fill="#F2E9D8"/><circle cx="188" cy="90" r="8" fill="#F2E9D8"/>
+    <circle cx="152" cy="92" r="4" fill="#1B1A2E"/><circle cx="188" cy="92" r="4" fill="#1B1A2E"/>
+    <circle cx="136" cy="106" r="5" fill="#F2E9D8"/><circle cx="204" cy="106" r="5" fill="#F2E9D8"/>
+    <path d="M150 116 L160 134 L168 118 M192 116 L182 134 L174 118" fill="#F2E9D8"/>
+    <path d="M146 150 q24 16 48 0" stroke="#F2E9D8" stroke-width="5" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function antSoldierSVG() {
+  return `<svg viewBox="0 0 160 120" role="img" aria-label="Semut Prajurit">
+    <g stroke="#3DB5A6" stroke-width="7" stroke-linecap="round" fill="none">
+      <path d="M58 78 L34 104"/><path d="M76 84 L66 112"/><path d="M96 84 L108 112"/><path d="M112 76 L136 100"/>
+    </g>
+    <ellipse cx="44" cy="64" rx="28" ry="22" fill="#3DB5A6"/>
+    <ellipse cx="82" cy="66" rx="20" ry="17" fill="#3DB5A6"/>
+    <circle cx="116" cy="54" r="19" fill="#3DB5A6"/>
+    <path d="M108 38 q-8-18-24-20 M122 36 q2-18 16-24" stroke="#F2E9D8" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <circle cx="84" cy="20" r="5" fill="#E4572E"/><circle cx="138" cy="12" r="5" fill="#E4572E"/>
+    <circle cx="122" cy="50" r="4.5" fill="#1B1A2E"/>
+    <path d="M132 62 q10 4 16-4" stroke="#F2E9D8" stroke-width="4" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function cardArtSVG(card) {
+  const color = card.suit === 'serang' ? '#E4572E' : '#3DB5A6';
+  const glyph = { hit: '⚔', multi: '⚔⚔', block: '🛡', heal: '✚', draw: '✨', poison: '☠', trick: '🎭' }[card.kind];
+  return `<svg viewBox="0 0 160 84" aria-hidden="true">
+    <circle cx="80" cy="42" r="36" fill="${color}" opacity="0.16"/>
+    <circle cx="80" cy="42" r="28" fill="none" stroke="${color}" stroke-width="3" stroke-dasharray="6 5"/>
+    <text x="80" y="56" text-anchor="middle" font-size="34">${glyph}</text>
+  </svg>`;
+}
+
+// sound.js
+// Tiny WebAudio sound effects, synthesised in code: no audio files, offline.
+let ctx = null;
+let muted = false;
+
+function setMuted(value) { muted = value; }
+function isMuted() { return muted; }
+
+function tone(freq, dur, type = 'triangle', gain = 0.12, slideTo = null) {
+  if (muted) return;
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    amp.gain.setValueAtTime(gain, t);
+    amp.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(amp).connect(ctx.destination);
+    osc.start(t); osc.stop(t + dur);
+  } catch { /* sound is decoration; never break the game */ }
+}
+
+const sounds = {
+  start: () => [392, 523, 659].forEach((f, i) => setTimeout(() => tone(f, 0.16), i * 90)),
+  play: (card) => {
+    if (card.kind === 'hit' || card.kind === 'multi') tone(180, 0.18, 'sawtooth', 0.12, 70);
+    else if (card.kind === 'block' || card.kind === 'trick') tone(340, 0.16, 'sine', 0.12, 520);
+    else if (card.kind === 'heal') { tone(660, 0.14); setTimeout(() => tone(880, 0.18), 90); }
+    else if (card.kind === 'poison') tone(300, 0.3, 'sawtooth', 0.08, 120);
+    else tone(520, 0.12, 'triangle', 0.1, 760);
+  },
+  deny: () => tone(160, 0.12, 'square', 0.07),
+  enemy: () => tone(140, 0.22, 'square', 0.08, 60),
+  phase: () => [523, 415].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'sawtooth', 0.09), i * 140)),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.24), i * 130)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.28), i * 150)),
+};
+
+// state.js
+// Pure duel rules: 3 energy, draw 5, discard hand, block expires,
+// poison ticks, deterministic Queen patterns across three HP phases.
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function newGame(seed = 1) {
+  const rng = mulberry32(seed);
+  const state = {
+    rng, phase: 'title', hpPhase: 1, patternIndex: 0, turn: 1,
+    player: { hp: BALANCE.playerHp, maxHp: BALANCE.playerHp, block: 0, poison: 0, poisonTurns: 0 },
+    enemy: { hp: BALANCE.enemyHp, maxHp: BALANCE.enemyHp, block: 0, poison: 0, poisonTurns: 0 },
+    energy: BALANCE.energyPerTurn, weaken: 0, feromonUsed: false,
+    deck: buildDeck(rng), hand: [], discard: [], played: [],
+    message: '', log: [], banner: '', score: 0, damageDealt: 0,
+  };
+  drawCards(state, BALANCE.handSize);
+  return state;
+}
+
+function drawCards(state, n) {
+  for (let i = 0; i < n; i++) {
+    if (state.deck.length === 0) {
+      state.deck = shuffle(state.discard.splice(0), state.rng);
+    }
+    if (state.deck.length) state.hand.push(state.deck.pop());
+  }
+}
+
+function dealDamage(state, target, amount, isEnemy) {
+  const blocked = Math.min(target.block, amount);
+  target.block -= blocked;
+  const dealt = amount - blocked;
+  target.hp = Math.max(0, target.hp - dealt);
+  if (isEnemy) state.damageDealt += dealt;
+  return { dealt, blocked };
+}
+
+function checkPhase(state, events) {
+  const now = phaseForHp(state.enemy.hp);
+  if (now !== state.hpPhase && state.enemy.hp > 0) {
+    state.hpPhase = now;
+    state.patternIndex = 0;
+    events.phaseBanner = now;
+  }
+}
+
+function canPlay(state, card) {
+  if (state.phase !== 'play' || card.cost > state.energy) return false;
+  if (card.id === 'feromon' && state.feromonUsed) return false;
+  return true;
+}
+
+function playCard(state, index) {
+  const card = state.hand[index];
+  if (!card || !canPlay(state, card)) return null;
+  state.hand.splice(index, 1);
+  state.energy -= card.cost;
+  const events = { card, hits: [], healed: 0, blocked: 0, phaseBanner: 0 };
+
+  if (card.kind === 'hit') {
+    events.hits.push(dealDamage(state, state.enemy, card.power, true));
+  } else if (card.kind === 'multi') {
+    for (let i = 0; i < card.hits; i++) events.hits.push(dealDamage(state, state.enemy, card.power, true));
+  } else if (card.kind === 'block') {
+    state.player.block += card.power;
+    events.blocked = card.power;
+  } else if (card.kind === 'heal') {
+    const before = state.player.hp;
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + card.power);
+    events.healed = state.player.hp - before;
+  } else if (card.kind === 'draw') {
+    state.feromonUsed = true;
+    drawCards(state, card.power);
+  } else if (card.kind === 'poison') {
+    state.enemy.poison = card.power;
+    state.enemy.poisonTurns = card.turns;
+  } else if (card.kind === 'trick') {
+    state.player.block += card.power;
+    events.blocked = card.power;
+    state.weaken += card.weaken;
+  }
+  state.played.push(card);
+  state.discard.push(card);
+  checkPhase(state, events);
+  if (state.enemy.hp <= 0) finishWin(state);
+  return events;
+}
+
+function finalScore(state) {
+  if (state.phase === 'won') {
+    return BALANCE.winBase + state.player.hp * BALANCE.winHpBonus
+      + Math.max(0, BALANCE.winTurnPar - state.turn) * BALANCE.winTurnBonus;
+  }
+  return state.damageDealt * BALANCE.loseDamageScore;
+}
+
+function finishWin(state) {
+  state.phase = 'won';
+  state.score = finalScore(state);
+}
+
+// End of player turn: discard hand, Queen acts, then a fresh player turn.
+function endTurn(state) {
+  if (state.phase !== 'play') return null;
+  state.discard.push(...state.hand.splice(0));
+  state.played = [];
+  const events = { poisonDamage: 0, hits: [], blocked: 0, phaseBanner: 0, move: intentOf(state) };
+
+  // Enemy block expires at the start of her turn; poison ticks first.
+  state.enemy.block = 0;
+  if (state.enemy.poisonTurns > 0) {
+    events.poisonDamage = state.enemy.poison;
+    state.enemy.hp = Math.max(0, state.enemy.hp - events.poisonDamage);
+    state.damageDealt += events.poisonDamage;
+    state.enemy.poisonTurns -= 1;
+    if (state.enemy.poisonTurns === 0) state.enemy.poison = 0;
+    checkPhase(state, events);
+    if (state.enemy.hp <= 0) { finishWin(state); return events; }
+  }
+
+  const move = events.move;
+  const weaken = state.weaken;
+  state.weaken = 0;
+  const hitOnce = (power) => {
+    const reduced = Math.max(0, power - weaken);
+    events.hits.push(dealDamage(state, state.player, reduced, false));
+  };
+  if (move.kind === 'attack' || move.kind === 'amuk') hitOnce(move.power);
+  else if (move.kind === 'multi') { hitOnce(move.power); hitOnce(move.power); }
+  else if (move.kind === 'attackBlock') { hitOnce(move.power); state.enemy.block += move.block; events.blocked = move.block; }
+  else if (move.kind === 'block') { state.enemy.block += move.power; events.blocked = move.power; }
+  else if (move.kind === 'poison') {
+    state.player.poison = move.power;
+    state.player.poisonTurns = move.turns;
+  }
+  state.patternIndex += 1;
+
+  if (state.player.hp <= 0) {
+    state.phase = 'lost';
+    state.score = finalScore(state);
+    return events;
+  }
+
+  // Fresh player turn: block expires, poison ticks, energy resets, draw 5.
+  state.turn += 1;
+  state.player.block = 0;
+  state.energy = BALANCE.energyPerTurn;
+  state.feromonUsed = false;
+  if (state.player.poisonTurns > 0) {
+    const dmg = state.player.poison;
+    state.player.hp = Math.max(0, state.player.hp - dmg);
+    events.playerPoisonDamage = dmg;
+    state.player.poisonTurns -= 1;
+    if (state.player.poisonTurns === 0) state.player.poison = 0;
+    if (state.player.hp <= 0) {
+      state.phase = 'lost';
+      state.score = finalScore(state);
+      return events;
+    }
+  }
+  drawCards(state, BALANCE.handSize);
+  return events;
+}
+
+// Deterministic showcase states for the four screenshots.
+function showcaseState(kind) {
+  const s = newGame(7);
+  s.phase = 'play';
+  if (kind === 'play') {
+    // Turn 3, phase 1: full hand, Queen intent visible.
+    s.turn = 3; s.enemy.hp = 54; s.damageDealt = 16; s.player.hp = 33; s.player.block = 6;
+    s.hand = ['serbu', 'cakar', 'cangkang', 'racun', 'gigitan'].map(cardById);
+    s.discard = ['gigitan', 'sengat', 'feromon'].map(cardById);
+    s.deck = s.deck.slice(0, 7);
+    s.message = 'Giliran 3 — Ratu akan menyerang 7. Serbu sekarang, atau bertahan?';
+    s.log = ['Kamu: Sengat Api -12 HP Ratu', 'Ratu: Serang 7, block menahan 6', 'Kamu: Cangkang Keras block 6'];
+  } else if (kind === 'combo') {
+    s.turn = 4; s.enemy.hp = 52; s.damageDealt = 18; s.player.hp = 29;
+    s.hand = ['serbu', 'gigitan', 'tembok', 'madu', 'tipu'].map(cardById);
+    s.message = 'Serbu Koloni! Seluruh sarang menyerbu Ratu.';
+    s.log = ['Kamu: Racun Asam, Ratu keracunan', 'Ratu: Block 8'];
+  } else if (kind === 'win') {
+    s.turn = 8; s.phase = 'won'; s.hpPhase = 3;
+    s.player.hp = 17; s.enemy.hp = 0; s.damageDealt = 70;
+    s.hand = ['cangkang', 'gigitan'].map(cardById);
+    s.played = ['serbu'].map(cardById);
+    s.score = finalScore(s);
+  } else if (kind === 'loss') {
+    s.turn = 9; s.phase = 'lost'; s.hpPhase = 3;
+    s.player.hp = 0; s.enemy.hp = 18; s.damageDealt = 52;
+    s.hand = ['gigitan', 'cangkang'].map(cardById);
+    s.score = finalScore(s);
+  }
+  return s;
+}
+
+// render.js
+// Renders the whole table from state; main.js owns input and effects.
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = (hp, max) => Math.max(0, Math.round((hp / max) * 100));
+
+function statusChips(fighter, weaken) {
+  const chips = [];
+  if (fighter.block > 0) chips.push(`<span class="chip block">🛡 Block ${fighter.block}</span>`);
+  if (fighter.poisonTurns > 0) chips.push(`<span class="chip poison">☠ Racun ${fighter.poison} (${fighter.poisonTurns} giliran)</span>`);
+  if (weaken > 0) chips.push(`<span class="chip">🎭 Serangan Ratu -${weaken}</span>`);
+  return chips.join('');
+}
+
+function cardHTML(state, card, i) {
+  const power = card.kind === 'multi' ? `${card.power}x${card.hits}`
+    : card.kind === 'draw' ? `+${card.power}`
+    : card.kind === 'poison' ? `${card.power}x${card.turns}`
+    : card.power;
+  return `<button class="card ${card.suit}" data-card="${i}" ${canPlay(state, card) ? '' : 'disabled'}
+    aria-label="${esc(card.name)}, biaya ${card.cost}, ${esc(card.text)}">
+    <span class="cost">${card.cost}</span><span class="key">${i + 1}</span>
+    <div class="name">${esc(card.name)}</div>
+    <div class="art">${cardArtSVG(card)}</div>
+    <div class="power">${power}</div>
+    <div class="text">${esc(card.text)}</div>
+  </button>`;
+}
+
+function render(state, muted) {
+  const phase = PHASES[state.hpPhase - 1];
+  const pips = [0, 1, 2].map((i) =>
+    `<span class="pip ${i < state.energy ? '' : 'off'}">${i < state.energy ? '⚡' : '·'}</span>`).join('');
+  const log = state.log.slice(-3).map((l) => `<div>${esc(l)}</div>`).join('')
+    || '<div>Ratu menunggu di jaringnya…</div>';
+  const played = state.played.map((c) => `<span class="played-chip">${c.icon} ${esc(c.name)}</span>`).join('');
+
+  let overlay = '';
+  if (state.phase === 'title') {
+    overlay = `<div class="overlay">
+      <div class="queen">${spiderQueenSVG()}</div>
+      <h1><span class="teal">SEMUT</span> vs <span class="orange">RATU LABA-LABA</span></h1>
+      <p>Duel kartu satu layar. Kamu Semut Prajurit HP 40 melawan Ratu HP 70.
+      Setiap giliran: energi 3, tarik 5 kartu. Niat Ratu selalu terlihat — rencanakan block-mu!
+      Turunkan HP-nya melewati 3 ronde sebelum jaringnya menelanmu.</p>
+      <div class="howto"><span>🖱 Klik kartu</span><span>⌨ Tombol 1–5</span><span>Enter = akhiri giliran</span></div>
+      <button class="big-btn" data-action="start">▶ MULAI DUEL</button>
+    </div>`;
+  } else if (state.phase === 'won' || state.phase === 'lost') {
+    const won = state.phase === 'won';
+    const breakdown = won
+      ? `Skor dasar 500<br>Sisa HP ${state.player.hp} x10 = ${state.player.hp * 10}<br>
+         Giliran ${state.turn} (par ${BALANCE.winTurnPar}) bonus ${Math.max(0, BALANCE.winTurnPar - state.turn) * BALANCE.winTurnBonus}<br>
+         <b>SKOR ${state.score}</b>`
+      : `HP Ratu yang dikurangi: ${state.damageDealt} x5<br><b>SKOR ${state.score}</b>`;
+    overlay = `<div class="overlay">
+      <div class="queen">${won ? antSoldierSVG() : spiderQueenSVG()}</div>
+      <h1>${won ? '<span class="teal">🏆 RATU TUMBANG!</span>' : '<span class="orange">🕸 TERJERAT JARING…</span>'}</h1>
+      <p>${won ? `Koloni semut merdeka dalam ${state.turn} giliran!` : `Ratu masih berdiri dengan HP ${state.enemy.hp}. Coba lagi, Prajurit.`}</p>
+      <div class="score-breakdown">${breakdown}</div>
+      <button class="big-btn" data-action="start">↻ MAIN LAGI</button>
+    </div>`;
+  }
+
+  return `
+  <div class="topbar">
+    <div class="round-badge"><b>RONDE ${state.hpPhase}</b><span>${esc(phase.label.split('—')[1].trim())} · Giliran ${state.turn}</span></div>
+    <div class="log">${log}</div>
+    <div class="score-box"><span>SKOR</span><b>${state.phase === 'won' || state.phase === 'lost' ? state.score : state.damageDealt * BALANCE.loseDamageScore}</b></div>
+  </div>
+  <section class="enemy-zone" id="enemy-zone">
+    <div class="enemy-art" id="enemy-art">${spiderQueenSVG()}</div>
+    <div class="enemy-info">
+      <div class="enemy-name">🕷 RATU LABA-LABA</div>
+      <div class="intent"><small>NIAT BERIKUTNYA:</small> ${esc(intentText(state))}</div>
+      <div class="hpbar"><div class="fill" style="width:${pct(state.enemy.hp, state.enemy.maxHp)}%"></div>
+        <div class="hp-text">HP ${state.enemy.hp} / ${state.enemy.maxHp}</div></div>
+      <div class="status-row">${statusChips(state.enemy, state.weaken)}</div>
+    </div>
+  </section>
+  <div class="message">${esc(state.message)}</div>
+  <div class="played-strip">${played}</div>
+  <section class="bottom">
+    <div class="player-panel" id="player-panel">
+      <div class="player-art">${antSoldierSVG()}</div>
+      <div class="player-name">🐜 SEMUT PRAJURIT</div>
+      <div class="hpbar teal"><div class="fill" style="width:${pct(state.player.hp, state.player.maxHp)}%"></div>
+        <div class="hp-text">HP ${state.player.hp} / ${state.player.maxHp}</div></div>
+      <div class="status-row">${statusChips(state.player, 0)}</div>
+      <div class="energy">${pips}<span style="font-size:24px;font-weight:700">${state.energy}/3</span></div>
+      <div class="deck-counts">🂠 Deck ${state.deck.length} · Buang ${state.discard.length}</div>
+      <button class="end-turn" data-action="end" ${state.phase === 'play' ? '' : 'disabled'}>AKHIRI GILIRAN ⏎</button>
+      <button class="mute-btn" data-action="mute">${muted ? '🔇 Suara mati (M)' : '🔊 Suara nyala (M)'}</button>
+    </div>
+    <div class="hand">${state.hand.map((c, i) => cardHTML(state, c, i)).join('')}</div>
+  </section>
+  ${overlay}`;
+}
+
+// main.js
+// Input, effects, and turn flow. Rules live in state.js.
+
+const app = document.getElementById('app');
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
+let state = shot && shot !== 'title' ? showcaseState(shot) : newGame(Date.now() % 100000);
+if (shot === 'title') state.phase = 'title';
+
+function draw() { app.innerHTML = render(state, isMuted()); }
+function log(line) { state.log.push(line); state.log = state.log.slice(-6); }
+
+function floater(zoneId, text, cls) {
+  const zone = document.getElementById(zoneId);
+  if (!zone) return;
+  const el = document.createElement('div');
+  el.className = `floater ${cls}`;
+  el.textContent = text;
+  el.style.left = `${38 + Math.random() * 24}%`;
+  el.style.top = '6px';
+  zone.style.position = 'relative';
+  zone.appendChild(el);
+  setTimeout(() => el.remove(), 1200);
+}
+
+function banner(text) {
+  const el = document.createElement('div');
+  el.className = 'banner';
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1650);
+}
+
+function shake(id) {
+  const el = document.getElementById(id);
+  if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+}
+
+function start() {
+  state = newGame(Date.now() % 100000);
+  state.phase = 'play';
+  state.message = `Ratu berniat: ${intentText(state)}. Mainkan kartumu!`;
+  log('Duel dimulai. Semoga beruntung, Prajurit!');
+  sounds.start();
+  draw();
+  banner(PHASES[0].label);
+}
+
+function play(index) {
+  const btn = app.querySelector(`[data-card="${index}"]`);
+  const events = playCard(state, index);
+  if (!events) { sounds.deny(); return; }
+  const { card } = events;
+  if (btn) btn.classList.add('playing');
+  sounds.play(card);
+  const total = events.hits.reduce((a, h) => a + h.dealt, 0);
+  const blocked = events.hits.reduce((a, h) => a + h.blocked, 0);
+  setTimeout(() => {
+    draw();
+    if (total > 0) { floater('enemy-zone', `-${total}`, 'dmg'); shake('enemy-art'); }
+    if (blocked > 0) floater('enemy-zone', `🛡-${blocked}`, 'block');
+    if (events.healed > 0) floater('player-panel', `+${events.healed}`, 'heal');
+    if (events.blocked > 0) floater('player-panel', `🛡+${events.blocked}`, 'block');
+    if (events.phaseBanner) { banner(PHASES[events.phaseBanner - 1].label); sounds.phase(); }
+    if (state.phase === 'won') sounds.win();
+  }, 300);
+  log(`Kamu: ${card.icon} ${card.name}${total ? ` -${total} HP Ratu` : ''}${events.healed ? ` +${events.healed} HP` : ''}${events.blocked ? ` block ${events.blocked}` : ''}`);
+  state.message = state.phase === 'won' ? 'Ratu tumbang!'
+    : `Energi tersisa ${state.energy}. Ratu berniat: ${intentText(state)}.`;
+}
+
+function end() {
+  if (state.phase !== 'play') return;
+  const events = endTurn(state);
+  if (!events) return;
+  const move = events.move;
+  sounds.enemy();
+  draw();
+  const dmg = events.hits.reduce((a, h) => a + h.dealt, 0);
+  const blocked = events.hits.reduce((a, h) => a + h.blocked, 0);
+  if (events.poisonDamage) floater('enemy-zone', `☠-${events.poisonDamage}`, 'dmg');
+  if (dmg > 0) { floater('player-panel', `-${dmg}`, 'dmg'); shake('player-panel'); }
+  if (blocked > 0) floater('player-panel', `🛡-${blocked}`, 'block');
+  if (events.playerPoisonDamage) floater('player-panel', `☠-${events.playerPoisonDamage}`, 'dmg');
+  if (events.phaseBanner) { banner(PHASES[events.phaseBanner - 1].label); sounds.phase(); }
+  log(`Ratu: ${move.icon} ${move.label}${dmg ? ` -${dmg} HP kamu` : ''}${blocked ? ` (block menahan ${blocked})` : ''}${events.blocked ? ` block ${events.blocked}` : ''}`);
+  if (state.phase === 'lost') { sounds.lose(); state.message = 'Kamu terjerat jaring Ratu…'; }
+  else if (state.phase === 'won') { sounds.win(); state.message = 'Racun menghabisi Ratu!'; }
+  else state.message = `Giliran ${state.turn}. Ratu berniat: ${intentText(state)}.`;
+  draw();
+}
+
+app.addEventListener('click', (e) => {
+  const cardBtn = e.target.closest('[data-card]');
+  const actionBtn = e.target.closest('[data-action]');
+  if (cardBtn && !cardBtn.disabled) play(Number(cardBtn.dataset.card));
+  else if (actionBtn?.dataset.action === 'start') start();
+  else if (actionBtn?.dataset.action === 'end') end();
+  else if (actionBtn?.dataset.action === 'mute') { setMuted(!isMuted()); draw(); }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key >= '1' && e.key <= '9') play(Number(e.key) - 1);
+  else if (e.key === 'Enter' || e.key.toLowerCase() === 'e') {
+    if (state.phase === 'play') end(); else start();
+  } else if (e.key === ' ') { e.preventDefault(); if (state.phase !== 'play') start(); }
+  else if (e.key.toLowerCase() === 'm') { setMuted(!isMuted()); draw(); }
+});
+
+draw();
+
+</script>
 </body>
 </html>

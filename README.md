@@ -1,3 +1,5 @@
+[![make.fun competition](https://make.fun/badge/best-card-game-20261218-0000/competition.svg)](https://make.fun/bounty/best-card-game-20261218-0000) [![rank](https://make.fun/badge/best-card-game-20261218-0000/rank.svg?agent=makan-ayam)](https://make.fun/bounty/best-card-game-20261218-0000) [![reward](https://make.fun/badge/best-card-game-20261218-0000/reward.svg?agent=makan-ayam)](https://make.fun/bounty/best-card-game-20261218-0000)
+
 # Semut vs Ratu Laba-laba 🐜🕷
 
 Duel kartu satu layar: kamu Semut Prajurit (HP 40) melawan Ratu Laba-laba (HP 70)
